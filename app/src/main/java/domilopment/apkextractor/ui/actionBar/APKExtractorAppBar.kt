@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckBox
@@ -46,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -58,7 +61,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import domilopment.apkextractor.R
@@ -258,6 +260,13 @@ private fun SearchBar(
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val interactionSource = remember { MutableInteractionSource() }
+    val textFieldState = rememberTextFieldState(initialText = text)
+
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { query ->
+                onTextChange(query)
+            }
+    }
 
     with(sharedTransitionScope) {
         Surface(
@@ -281,63 +290,60 @@ private fun SearchBar(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     BasicTextField(
-                        value = text,
-                        onValueChange = onTextChange,
+                        state = textFieldState,
                         modifier = Modifier
                             .clickable { focusRequester.requestFocus() }
                             .focusRequester(focusRequester)
                             .fillMaxWidth(),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = LocalTextStyle.current.copy(color = LocalContentColor.current),
                         cursorBrush = SolidColor(LocalContentColor.current.copy(alpha = 0.6f)),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            onSearchClicked(text)
+                        keyboardOptions = KeyboardOptions.Default.merge(KeyboardOptions(imeAction = ImeAction.Search)),
+                        onKeyboardAction = {
+                            onSearchClicked(textFieldState.text.toString())
                             keyboard?.hide()
-                        }),
-                        interactionSource = interactionSource,
-                        decorationBox = { innerTextField ->
-                            TextFieldDefaults.DecorationBox(
-                                value = text,
-                                innerTextField = innerTextField,
-                                enabled = true,
-                                singleLine = true,
-                                visualTransformation = VisualTransformation.None,
-                                interactionSource = interactionSource,
-                                placeholder = {
-                                    Text(
-                                        text = stringResource(id = R.string.menu_search),
-                                        color = LocalContentColor.current.copy(alpha = 0.6f)
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = "Search Icon",
-                                        modifier = Modifier.sharedElement(
-                                            rememberSharedContentState(key = "search_icon"),
-                                            animatedVisibilityScope = animatedVisibilityScope
-                                        ),
-                                        tint = LocalContentColor.current.copy(alpha = 0.6f)
-                                    )
-                                },
-                                trailingIcon = {
-                                    IconButton(onClick = {
-                                        if (text.isNotEmpty()) {
-                                            onTextChange("")
-                                        } else {
-                                            onCloseClicked()
-                                        }
-                                    }) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Close Icon"
-                                        )
+                        },
+                        decorator = TextFieldDefaults.decorator(
+                            state = textFieldState,
+                            enabled = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            outputTransformation = { },
+                            interactionSource = interactionSource,
+                            placeholder = {
+                                Text(
+                                    text = stringResource(id = R.string.menu_search),
+                                    color = LocalContentColor.current.copy(alpha = 0.6f)
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "Search Icon",
+                                    modifier = Modifier.sharedElement(
+                                        rememberSharedContentState(key = "search_icon"),
+                                        animatedVisibilityScope = animatedVisibilityScope
+                                    ),
+                                    tint = LocalContentColor.current.copy(alpha = 0.6f)
+                                )
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = {
+                                    if (textFieldState.text.isNotEmpty()) {
+                                        textFieldState.clearText()
+                                    } else {
+                                        onCloseClicked()
                                     }
-                                },
-                                container = {},
-                            )
-                        })
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Close Icon"
+                                    )
+                                }
+                            },
+                            container = {},
+                        )
+
+                    )
                 }
             }
         }
@@ -349,8 +355,8 @@ private fun SearchBar(
     }
 
     BackHandler {
-        if (text.isNotEmpty()) {
-            onTextChange("")
+        if (textFieldState.text.isNotEmpty()) {
+            textFieldState.clearText()
         } else {
             onCloseClicked()
         }
